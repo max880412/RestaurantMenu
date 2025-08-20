@@ -1,0 +1,59 @@
+@using RestaurantMenu.Models
+
+<div class="border rounded p-2 mt-2">
+    <div class="d-flex justify-content-between align-items-center">
+        <strong>@Category.Name</strong>
+        <div class="btn-group btn-group-sm">
+            @if (Category.ParentId == null)
+            {
+                <button class="btn btn-outline-primary" @onclick="(()=>OnNewChild?.Invoke())">+Cat</button>
+            }
+            @if (Category.ParentId != null)
+            {
+                <button class="btn btn-outline-success" @onclick="(()=>OnNewItem?.Invoke())">+Item</button>
+            }
+            <button class="btn btn-outline-secondary" @onclick="(()=>OnEditCategory?.Invoke(Category))">Edit</button>
+            <button class="btn btn-outline-warning" @onclick="(()=>OnToggleHideCategory?.Invoke(Category.Id))">@(Category.IsHidden?"Mostrar":"Ocultar")</button>
+            <button class="btn btn-outline-danger" @onclick="(()=>OnDeleteCategory?.Invoke(Category.Id))">Del</button>
+        </div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Category.Description))
+    {<div class="text-muted small">@Category.Description</div>}
+    @if (Category.ParentId != null && Category.Items.Any())
+    {
+        <ul class="list-group mt-2">
+            @foreach (var i in Category.Items)
+            {
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <span>@i.Name (@i.Price.ToString("C"))</span>
+                    <span class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-secondary" @onclick="(()=>OnEditItem?.Invoke(i))">Edit</button>
+                        <button class="btn btn-outline-warning" @onclick="(()=>OnToggleHideItem?.Invoke(i.Id))">@(i.IsHidden?"Mostrar":"Ocultar")</button>
+                        <button class="btn btn-outline-danger" @onclick="(()=>OnDeleteItem?.Invoke(i.Id))">Del</button>
+                    </span>
+                </li>
+            }
+        </ul>
+    }
+    @if (Category.Children.Any())
+    {
+        <div class="ms-3">
+            @foreach (var child in Category.Children.OrderBy(c=>c.DisplayOrder))
+            {
+                <CategoryNode Category="child" OnEditCategory="OnEditCategory" OnEditItem="OnEditItem" OnNewItem="OnNewItem" OnNewChild="OnNewChild" OnToggleHideCategory="OnToggleHideCategory" OnDeleteCategory="OnDeleteCategory" OnToggleHideItem="OnToggleHideItem" OnDeleteItem="OnDeleteItem" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public MenuCategory Category { get; set; } = default!;
+    [Parameter] public Action<MenuCategory>? OnEditCategory { get; set; }
+    [Parameter] public Action<MenuItem>? OnEditItem { get; set; }
+    [Parameter] public Action? OnNewItem { get; set; }
+    [Parameter] public Action? OnNewChild { get; set; }
+    [Parameter] public Func<int,Task>? OnToggleHideCategory { get; set; }
+    [Parameter] public Func<int,Task>? OnDeleteCategory { get; set; }
+    [Parameter] public Func<int,Task>? OnToggleHideItem { get; set; }
+    [Parameter] public Func<int,Task>? OnDeleteItem { get; set; }
+}

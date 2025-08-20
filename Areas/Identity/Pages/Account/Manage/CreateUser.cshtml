@@ -1,0 +1,31 @@
+@page
+@model RestaurantMenu.Areas.Identity.Pages.Account.Manage.CreateUserModel
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+<h1>Crear Usuario</h1>
+<form method="post">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div class="mb-3">
+        <label asp-for="Input.UserName" class="form-label"></label>
+        <input asp-for="Input.UserName" class="form-control" />
+        <span asp-validation-for="Input.UserName" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Input.Password" class="form-label"></label>
+        <input asp-for="Input.Password" class="form-control" />
+        <span asp-validation-for="Input.Password" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Input.ConfirmPassword" class="form-label"></label>
+        <input asp-for="Input.ConfirmPassword" class="form-control" />
+        <span asp-validation-for="Input.ConfirmPassword" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Rol</label>
+        <select asp-for="Input.Role" class="form-select">
+            <option value="worker">Worker</option>
+            <option value="admin">Admin</option>
+        </select>
+    </div>
+    <button class="btn btn-primary" type="submit">Crear</button>
+    <a class="btn btn-secondary" href="Users">Volver</a>
+</form>

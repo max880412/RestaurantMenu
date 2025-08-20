@@ -1,0 +1,167 @@
+@page "/menu"
+@page "/menu/{CategoryId:int}"
+@using RestaurantMenu.Models
+@using RestaurantMenu.Services
+@inject IMenuService MenuService
+
+@if (CategoryId.HasValue)
+{
+    <h1 class="mb-3">@currentCategories?.FirstOrDefault()?.Name</h1>
+}
+
+@if (currentCategories == null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    @if (!CategoryId.HasValue)
+    {
+        <div class="category-section single-col">
+            @foreach (var root in currentCategories.OrderBy(c=>c.DisplayOrder))
+            {
+                @RenderCategory(root, 0)
+            }
+        </div>
+    }
+    else
+    {
+        <div class="category-section single-col">
+            @foreach (var cat in currentCategories)
+            {
+                @RenderCategory(cat, 0)
+            }
+        </div>
+    }
+}
+
+@if (modalItem != null)
+{
+    <div class="item-modal-backdrop" @onclick="CloseModal">
+        <div class="item-modal translucent" @onclick:stopPropagation="true">
+            <button type="button" class="close-btn" @onclick="CloseModal">×</button>
+            <h3 class="mb-2">@modalItem.Name</h3>
+            <div class="modal-price mb-2">@modalItem.Price.ToString("C")</div>
+            @if (!string.IsNullOrWhiteSpace(modalItem.Description)) { <p class="modal-desc">@modalItem.Description</p> }
+            @if (modalItem.Images.Any())
+            {
+                var ordered = GetOrderedImages();
+                if (modalImageIndex >= ordered.Count) { modalImageIndex = 0; }
+                <div class="main-image-wrapper mb-3">
+                    <button type="button" class="nav-arrow left" @onclick="PrevImage">‹</button>
+                    <img class="modal-img" src="@ImageSrc(ordered[modalImageIndex])" />
+                    <button type="button" class="nav-arrow right" @onclick="NextImage">›</button>
+                </div>
+            }
+            else if (modalItem.PrimaryImageData != null)
+            {
+                <img class="modal-img mb-3" src="@($"data:{modalItem.PrimaryImageContentType};base64,{Convert.ToBase64String(modalItem.PrimaryImageData)}")" />
+            }
+            <div class="text-end">
+                <button class="btn btn-outline-light btn-sm" @onclick="CloseModal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int? CategoryId { get; set; }
+    List<MenuCategory>? currentCategories;
+    MenuItem? modalItem;
+    int modalImageIndex = 0;
+    HashSet<int> expandedCats = new();
+    System.Timers.Timer? slideTimer;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (CategoryId.HasValue)
+        {
+            var cat = await MenuService.GetCategoryAsync(CategoryId.Value);
+            currentCategories = cat != null ? new List<MenuCategory> { cat } : new();
+        }
+        else
+        {
+            currentCategories = await MenuService.GetRootCategoriesAsync();
+        }
+        expandedCats.Clear();
+        if (currentCategories != null)
+        {
+            // Expandir todas por defecto en root; en categoría específica también se expande.
+            foreach (var c in currentCategories) AddCategoryTreeExpanded(c);
+        }
+    }
+
+    void AddCategoryTreeExpanded(MenuCategory c)
+    {
+        expandedCats.Add(c.Id);
+        foreach (var ch in c.Children) AddCategoryTreeExpanded(ch);
+    }
+
+    void ToggleCategory(int id)
+    {
+        if (expandedCats.Contains(id)) expandedCats.Remove(id); else expandedCats.Add(id);
+    }
+
+    void OpenItem(MenuItem item) { modalItem = item; modalImageIndex = 0; ResetTimer(); }
+    void CloseModal(){ modalItem=null; modalImageIndex=0; StopTimer(); }
+
+    List<MenuItemImage> GetOrderedImages() => modalItem?.Images.OrderBy(i=>i.Order).ToList() ?? new();
+    string ImageSrc(MenuItemImage img) => $"data:{img.ContentType};base64,{Convert.ToBase64String(img.Data)}";
+
+    void NextImage(){ var ordered = GetOrderedImages(); if (ordered.Count==0) return; modalImageIndex = (modalImageIndex + 1) % ordered.Count; }
+    void PrevImage(){ var ordered = GetOrderedImages(); if (ordered.Count==0) return; modalImageIndex = (modalImageIndex - 1 + ordered.Count) % ordered.Count; }
+
+    void ResetTimer(){ StopTimer(); if (modalItem?.Images.Any()==true){ slideTimer = new System.Timers.Timer(15000); slideTimer.Elapsed += (_,_) => { InvokeAsync(()=> { NextImage(); StateHasChanged(); }); }; slideTimer.AutoReset=true; slideTimer.Start(); } }
+    void StopTimer(){ if (slideTimer!=null){ slideTimer.Stop(); slideTimer.Dispose(); slideTimer=null; } }
+    public void Dispose() => StopTimer();
+
+    RenderFragment RenderCategory(MenuCategory cat, int level) => builder =>
+    {
+        int seq=0;
+        builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "cat-wrapper level-"+level);
+        // Category bar
+        builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "category-bar mb-2"); builder.AddAttribute(seq++, "onclick", EventCallback.Factory.Create(this, ()=>ToggleCategory(cat.Id)));
+        if (cat.ImageData!=null){ builder.OpenElement(seq++, "img"); builder.AddAttribute(seq++, "class", "cat-thumb"); builder.AddAttribute(seq++, "src", $"data:{cat.ImageContentType};base64,{Convert.ToBase64String(cat.ImageData)}"); builder.CloseElement(); }
+        builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "cat-bar-text");
+        builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "cat-bar-name"); builder.AddContent(seq++, cat.Name); builder.CloseElement();
+        if (!string.IsNullOrWhiteSpace(cat.Description)) { builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "cat-bar-desc"); builder.AddContent(seq++, cat.Description); builder.CloseElement(); }
+        builder.CloseElement(); // text
+        builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "ms-auto d-flex align-items-center gap-2");
+        builder.OpenElement(seq++, "span"); builder.AddAttribute(seq++, "class", "cat-count"); builder.AddContent(seq++, cat.Items.Count); builder.CloseElement();
+        builder.OpenElement(seq++, "span"); builder.AddAttribute(seq++, "class", "small text-muted"); builder.AddContent(seq++, expandedCats.Contains(cat.Id)?"?":"?"); builder.CloseElement();
+        builder.CloseElement(); // right side
+        builder.CloseElement(); // category bar
+
+        if (expandedCats.Contains(cat.Id))
+        {
+            if (cat.Items.Any())
+            {
+                builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "item-col");
+                foreach (var item in cat.Items)
+                {
+                    builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "item-card full"); builder.AddAttribute(seq++, "onclick", EventCallback.Factory.Create(this, ()=>OpenItem(item)));
+                    builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "item-card-inner translucent");
+                    builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "thumb-wrapper");
+                    if (item.PrimaryImageData!=null){ builder.OpenElement(seq++, "img"); builder.AddAttribute(seq++, "src", $"data:{item.PrimaryImageContentType};base64,{Convert.ToBase64String(item.PrimaryImageData)}"); builder.AddAttribute(seq++, "alt", item.Name); builder.CloseElement(); }
+                    else { builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "placeholder-thumb"); builder.AddContent(seq++, "IMG"); builder.CloseElement(); }
+                    builder.CloseElement(); // thumb-wrapper
+                    builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "info");
+                    builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "name"); builder.AddContent(seq++, item.Name); builder.CloseElement();
+                    builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "price"); builder.AddContent(seq++, item.Price.ToString("C")); builder.CloseElement();
+                    builder.CloseElement(); // info
+                    builder.CloseElement(); // inner
+                    builder.CloseElement(); // item-card
+                }
+                builder.CloseElement(); // item-col
+            }
+            if (cat.Children.Any())
+            {
+                builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "children-stack");
+                foreach (var ch in cat.Children.OrderBy(c=>c.DisplayOrder))
+                    builder.AddContent(seq++, RenderCategory(ch, level+1));
+                builder.CloseElement();
+            }
+        }
+        builder.CloseElement(); // wrapper
+    };
+}

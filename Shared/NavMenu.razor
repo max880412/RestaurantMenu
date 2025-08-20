@@ -1,0 +1,34 @@
+﻿@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Identity
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Nav
+
+<div class="main-topbar glass-nav">
+    <div class="brand" @onclick="GoHome">RestaurantMenu</div>
+    <div class="nav-links">
+        <NavLink class="nav-link" href="/menu" Match="NavLinkMatch.All">Menú</NavLink>
+        <AuthorizeView Roles="admin">
+            <NavLink class="nav-link" href="/admin/menu">Admin</NavLink>
+            <NavLink class="nav-link" href="Identity/Account/Manage/Users">Usuarios</NavLink>
+            <NavLink class="nav-link" href="/worker/qr">QR</NavLink>
+        </AuthorizeView>
+        <AuthorizeView Roles="worker">
+            <NavLink class="nav-link" href="/worker/qr">QR</NavLink>
+        </AuthorizeView>
+    </div>
+    <div class="auth-box">
+        <AuthorizeView>
+            <Authorized Context="auth">
+                <span class="user-name">@auth.User.Identity?.Name</span>
+                <a class="btn btn-outline btn-xs" href="/Identity/Account/Logout?returnUrl=%2F">Salir</a>
+            </Authorized>
+            <NotAuthorized>
+                <a class="btn btn-accent btn-xs" href="Identity/Account/Login?returnUrl=%2Fmenu">Login</a>
+            </NotAuthorized>
+        </AuthorizeView>
+    </div>
+</div>
+
+@code {
+    private void GoHome() => Nav.NavigateTo("/");
+}

@@ -1,0 +1,31 @@
+@page
+@model RestaurantMenu.Areas.Identity.Pages.Account.Manage.UsersModel
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    ViewData["Title"] = "Usuarios";
+}
+<h1>Usuarios</h1>
+<p><a class="btn btn-sm btn-primary" href="CreateUser">Crear Usuario</a></p>
+<table class="table table-sm">
+    <thead>
+    <tr><th>Usuario</th><th>Roles</th><th>Bloqueado</th><th>Acciones</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var u in Model.Users)
+    {
+        <tr>
+            <td>@u.UserName</td>
+            <td>@string.Join(',', u.Roles)</td>
+            <td>@(u.IsLocked?"Sí":"No")</td>
+            <td>
+                @if (!u.IsCurrentUser)
+                {
+                    <form method="post" asp-page-handler="ToggleLock" asp-route-id="@u.Id" class="d-inline">
+                        <button class="btn btn-sm btn-warning">@(u.IsLocked?"Desbloquear":"Bloquear")</button>
+                    </form>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>

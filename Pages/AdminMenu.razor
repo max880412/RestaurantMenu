@@ -1,0 +1,259 @@
+@page "/admin/menu"
+@using RestaurantMenu.Models
+@using RestaurantMenu.Services
+@inject IMenuService MenuService
+@attribute [Authorize(Roles=Roles.Admin)]
+
+<div class="admin-toolbar">
+    <div class="brand" @onclick="(()=> ShowHomePanel())">Menú Admin</div>
+    <div class="actions">
+        <button class="btn btn-accent" @onclick="NewRoot">+ Raíz</button>
+        @if (editingCategory!=null)
+        { <button class="btn btn-outline" @onclick="(()=> editingCategory=null)">Cerrar Cat</button> }
+        @if (editingItem!=null)
+        { <button class="btn btn-outline" @onclick="(()=> { editingItem=null; primaryImgFile=null; primaryImagePreview=null; galleryFiles.Clear(); galleryPreviews.Clear(); })">Cerrar Item</button> }
+        <button class="btn btn-outline" @onclick="ReloadAsync">Refrescar</button>
+    </div>
+</div>
+
+<div class="admin-content">
+    @if (editingCategory!=null || editingItem!=null)
+    {
+        <div class="context-bar mb-3">
+            @if (editingCategory!=null)
+            {
+                <span><strong>Categoría:</strong> @editingCategory.Name @(editingCategory.Id==0?"(nueva)":null)</span>
+                @if (editingCategory.ParentId!=null)
+                {<span class="text-muted small ms-2">(Subcategoría)</span>}
+            }
+            else if (editingItem!=null)
+            {
+                <span><strong>Item:</strong> @editingItem.Name @(editingItem.Id==0?"(nuevo)":null)</span>
+                @if (editingItem.Category!=null)
+                {<span class="text-muted small ms-2">en @editingItem.Category.Name</span>}
+            }
+        </div>
+    }
+    @if (loading)
+    {
+        <p class="text-muted small mt-3">Cargando...</p>
+    }
+    else
+    {
+        <div class="tree-area mb-4">
+            @if (roots.Count==0)
+            {
+                <div class="empty-hint">No hay categorías raíz. Crea la primera.</div>
+            }
+            else
+            {
+                @foreach (var root in roots.OrderBy(c=>c.DisplayOrder))
+                {
+                    <div class="cat-block">
+                        @RenderCategory(root, 0)
+                    </div>
+                }
+            }
+        </div>
+
+        <div class="edit-panels row g-3">
+            <div class="col-12 col-lg-6">
+                @if (editingCategory!=null)
+                {
+                    <EditForm Model="editingCategory" OnValidSubmit="SaveCategory">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary />
+                        <div class="panel p-3 edit-panel">
+                            <h5 class="title">@(editingCategory.Id==0?"Nueva Categoría":"Editar Categoría")</h5>
+                            @if(!string.IsNullOrEmpty(errorCat)) { <div class="alert alert-danger py-1">@errorCat</div> }
+                            <div class="field">
+                                <label>Nombre</label>
+                                <InputText class="form-control" @bind-Value="editingCategory.Name" />
+                            </div>
+                            <div class="field">
+                                <label>Descripción</label>
+                                <InputTextArea class="form-control" @bind-Value="editingCategory.Description" />
+                            </div>
+                            <div class="field-inline">
+                                <div>
+                                    <label>Orden</label>
+                                    <InputNumber class="form-control" @bind-Value="editingCategory.DisplayOrder" />
+                                </div>
+                                <div class="small text-muted ms-2 align-self-end">Controla el orden dentro del mismo nivel.</div>
+                            </div>
+                            <div class="field">
+                                <label>Imagen (opcional)</label>
+                                <InputFile OnChange="OnCategoryImageSelected" />
+                                @if (categoryImagePreview!=null)
+                                { <img class="mt-2" src="@categoryImagePreview" style="height:70px;width:70px;object-fit:cover;border:1px solid #32353a;border-radius:10px" /> }
+                                else if (editingCategory?.ImageData!=null)
+                                { <img class="mt-2" src="@DataUrl(editingCategory.ImageData, editingCategory.ImageContentType)" style="height:70px;width:70px;object-fit:cover;border:1px solid #32353a;border-radius:10px" /> }
+                            </div>
+                            <div class="d-flex gap-2 mt-3">
+                                <button class="btn btn-accent" type="submit">Guardar</button>
+                                <button type="button" class="btn btn-outline" @onclick="(()=> editingCategory=null)">Cancelar</button>
+                            </div>
+                        </div>
+                    </EditForm>
+                }
+            </div>
+            <div class="col-12 col-lg-6">
+                @if (editingItem!=null)
+                {
+                    <EditForm Model="editingItem" OnValidSubmit="SaveItem" enctype="multipart/form-data">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary />
+                        <div class="panel p-3 edit-panel">
+                            <h5 class="title">@(editingItem.Id==0?"Nuevo Item":"Editar Item")</h5>
+                            @if(!string.IsNullOrEmpty(errorItem)) { <div class="alert alert-danger py-1">@errorItem</div> }
+                            <div class="field">
+                                <label>Nombre</label>
+                                <InputText class="form-control" @bind-Value="editingItem.Name" />
+                            </div>
+                            <div class="field">
+                                <label>Descripción</label>
+                                <InputTextArea class="form-control" @bind-Value="editingItem.Description" />
+                            </div>
+                            <div class="field">
+                                <label>Precio</label>
+                                <InputNumber class="form-control" @bind-Value="editingItem.Price" />
+                            </div>
+                            <div class="field">
+                                <label>Imagen Principal</label>
+                                <InputFile OnChange="OnPrimaryImageSelected" />
+                                <div class="thumb-preview mt-2">
+                                    @if (primaryImagePreview != null)
+                                    {
+                                        <img src="@primaryImagePreview" />
+                                    }
+                                    else if (editingItem.PrimaryImageData != null)
+                                    {
+                                        <img src="@DataUrl(editingItem.PrimaryImageData, editingItem.PrimaryImageContentType)" />
+                                    }
+                                    else
+                                    { <div class="placeholder">Sin imagen</div> }
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label>Galería</label>
+                                <InputFile OnChange="OnGallerySelected" multiple />
+                                <div class="gallery mt-2">
+                                    @if (galleryPreviews.Any())
+                                    {
+                                        @foreach (var g in galleryPreviews) { <img src="@g" /> }
+                                    }
+                                    else if (editingItem.Images.Any())
+                                    {
+                                        @foreach (var img in editingItem.Images.OrderBy(i=>i.Order)) { <img src="@DataUrl(img.Data, img.ContentType)" /> }
+                                    }
+                                    else
+                                    { <div class="placeholder small text-muted">Sin imágenes</div> }
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2 mt-3">
+                                <button class="btn btn-accent" type="submit">Guardar</button>
+                                <button type="button" class="btn btn-outline" @onclick="(()=> { editingItem=null; primaryImgFile=null; primaryImagePreview=null; galleryFiles.Clear(); galleryPreviews.Clear(); })">Cancelar</button>
+                            </div>
+                        </div>
+                    </EditForm>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (showConfirm)
+{
+    <div class="overlay" @onclick="(()=> showConfirm=false)">
+        <div class="confirm-card" @onclick:stopPropagation="true">
+            <h6 class="mb-2">Confirmar eliminación</h6>
+            <p class="small mb-3">¿Eliminar este @confirmType? Esta acción no se puede deshacer.</p>
+            <div class="d-flex justify-content-end gap-2">
+                <button class="btn btn-outline" @onclick="(()=> showConfirm=false)">Cancelar</button>
+                <button class="btn btn-danger" @onclick="DoDeleteAsync">Eliminar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    List<MenuCategory> roots = new();
+    MenuCategory? editingCategory;
+    MenuItem? editingItem;
+    bool loading = true;
+
+    bool showConfirm; string? confirmType; int confirmId; bool confirmIsCategory;
+    string? errorCat; string? errorItem;
+    IBrowserFile? primaryImgFile; string? primaryImagePreview; List<IBrowserFile> galleryFiles = new(); List<string> galleryPreviews = new();
+    IBrowserFile? categoryImageFile; string? categoryImagePreview;
+
+    protected override async Task OnInitializedAsync() => await Load();
+    async Task ReloadAsync(){ await Load(); }
+    async Task Load(){ loading=true; StateHasChanged(); roots = await MenuService.GetRootCategoriesAsync(includeHidden:true) ?? new(); loading=false; StateHasChanged(); }
+
+    void ShowHomePanel(){ editingCategory=null; editingItem=null; }
+    void NewRoot() => ShowCategoryEditor(new MenuCategory());
+    void ShowCategoryEditor(MenuCategory cat){ editingCategory = cat; editingItem = null; }
+    void ShowItemEditor(MenuItem item){ editingItem = item; editingCategory = null; primaryImagePreview=null; galleryPreviews.Clear(); }
+    void NewChild(MenuCategory parent) => ShowCategoryEditor(new MenuCategory{ ParentId = parent.Id });
+    void NewItem(MenuCategory parent) => ShowItemEditor(new MenuItem{ CategoryId = parent.Id });
+
+    async Task SaveCategory(){ if (editingCategory==null) return; errorCat=null; try { if (categoryImageFile!=null){ using var ms=new MemoryStream(); await categoryImageFile.OpenReadStream(3_000_000).CopyToAsync(ms); editingCategory.ImageData = ms.ToArray(); editingCategory.ImageContentType = categoryImageFile.ContentType; } await MenuService.SaveCategoryAsync(editingCategory); editingCategory=null; categoryImageFile=null; categoryImagePreview=null; await Load(); } catch(Exception ex){ errorCat=ex.Message; } }
+    async Task SaveItem(){ if (editingItem==null) return; errorItem=null; try { if (primaryImgFile!=null){ using var ms=new MemoryStream(); await primaryImgFile.OpenReadStream(5_000_000).CopyToAsync(ms); editingItem.PrimaryImageData=ms.ToArray(); editingItem.PrimaryImageContentType=primaryImgFile.ContentType; } if (galleryFiles.Any()){ editingItem.Images.Clear(); int order=0; foreach(var f in galleryFiles){ using var ms=new MemoryStream(); await f.OpenReadStream(5_000_000).CopyToAsync(ms); editingItem.Images.Add(new MenuItemImage{ Data=ms.ToArray(), ContentType=f.ContentType, Order=order++ }); } } await MenuService.SaveItemAsync(editingItem); editingItem=null; primaryImgFile=null; primaryImagePreview=null; galleryFiles.Clear(); galleryPreviews.Clear(); await Load(); } catch(Exception ex){ errorItem=ex.Message; } }
+
+    async Task ToggleHideCategory(int id){ var cat = await MenuService.GetCategoryAsync(id, includeHidden:true); if (cat!=null){ await MenuService.HideCategoryAsync(id, !cat.IsHidden); await Load(); } }
+    async Task ToggleHideItem(int id){ var item = await MenuService.GetItemAsync(id, includeHidden:true); if (item!=null){ await MenuService.HideItemAsync(id, !item.IsHidden); await Load(); } }
+    void AskDeleteCategory(int id){ confirmId=id; confirmIsCategory=true; confirmType="categoría"; showConfirm=true; }
+    void AskDeleteItem(int id){ confirmId=id; confirmIsCategory=false; confirmType="item"; showConfirm=true; }
+    async Task DoDeleteAsync(){ if (showConfirm){ if (confirmIsCategory) await MenuService.DeleteCategoryAsync(confirmId); else await MenuService.DeleteItemAsync(confirmId); showConfirm=false; await Load(); } }
+
+    async Task OnPrimaryImageSelected(InputFileChangeEventArgs e){ primaryImgFile=e.File; primaryImagePreview=await ToDataUrl(primaryImgFile); StateHasChanged(); }
+    async Task OnGallerySelected(InputFileChangeEventArgs e){ galleryFiles=e.GetMultipleFiles().ToList(); galleryPreviews.Clear(); foreach(var f in galleryFiles) galleryPreviews.Add(await ToDataUrl(f)); StateHasChanged(); }
+    async Task OnCategoryImageSelected(InputFileChangeEventArgs e){ categoryImageFile=e.File; categoryImagePreview=await ToDataUrl(categoryImageFile); StateHasChanged(); }
+    static async Task<string> ToDataUrl(IBrowserFile file){ using var ms=new MemoryStream(); await file.OpenReadStream(5_000_000).CopyToAsync(ms); return $"data:{file.ContentType};base64,{Convert.ToBase64String(ms.ToArray())}"; }
+    static string DataUrl(byte[] data, string? contentType) => $"data:{contentType??"image/png"};base64,{Convert.ToBase64String(data)}";
+
+    RenderFragment RenderCategory(MenuCategory cat, int level) => builder =>
+    {
+        int seq=0; builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "tree-node");
+        builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "node-head");
+        builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "node-title"); builder.AddContent(seq++, new string('•', level) + (level>0?" ":"") + cat.Name + (cat.IsHidden?" (oculto)":"")); builder.CloseElement();
+        builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "btn-row");
+        builder.AddContent(seq++, Button("Edit", ()=>ShowCategoryEditor(cat)));
+        builder.AddContent(seq++, Button("+Cat", ()=>NewChild(cat)));
+        if (cat.ParentId!=null) builder.AddContent(seq++, Button("+Item", ()=>NewItem(cat), "success"));
+        builder.AddContent(seq++, Button(cat.IsHidden?"Mostrar":"Ocultar", ()=>ToggleHideCategory(cat.Id), "warning"));
+        builder.AddContent(seq++, Button("Del", ()=>AskDeleteCategory(cat.Id), "danger"));
+        builder.CloseElement(); builder.CloseElement();
+
+        if (cat.Items.Any())
+        {
+            builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "items-wrap");
+            foreach (var it in cat.Items)
+            {
+                builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "item-row");
+                if (it.PrimaryImageData!=null){ builder.OpenElement(seq++, "img"); builder.AddAttribute(seq++, "src", DataUrl(it.PrimaryImageData,it.PrimaryImageContentType)); builder.AddAttribute(seq++, "class", "itm-thumb"); builder.CloseElement(); }
+                builder.OpenElement(seq++, "span"); builder.AddAttribute(seq++, "class", "itm-name"); builder.AddContent(seq++, it.Name + " ("+it.Price.ToString("C")+")" + (it.IsHidden?" *":"")); builder.CloseElement();
+                builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "btn-row");
+                builder.AddContent(seq++, Button("Edit", ()=>ShowItemEditor(it)));
+                builder.AddContent(seq++, Button(it.IsHidden?"Mostrar":"Ocultar", ()=>ToggleHideItem(it.Id), "warning"));
+                builder.AddContent(seq++, Button("Del", ()=>AskDeleteItem(it.Id), "danger"));
+                builder.CloseElement();
+                builder.CloseElement();
+            }
+            builder.CloseElement();
+        }
+        if (cat.Children.Any())
+        {
+            builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "children");
+            foreach(var ch in cat.Children.OrderBy(c=>c.DisplayOrder)) builder.AddContent(seq++, RenderCategory(ch, level+1));
+            builder.CloseElement();
+        }
+        builder.CloseElement();
+    };
+
+    RenderFragment Button(string text, Action action, string style="outline") => builder =>
+    {
+        int s=0; builder.OpenElement(s++, "button"); builder.AddAttribute(s++, "class", $"btn btn-{style} btn-xs"); builder.AddAttribute(s++, "onclick", EventCallback.Factory.Create(this, action)); builder.AddContent(s++, text); builder.CloseElement();
+    };
+}

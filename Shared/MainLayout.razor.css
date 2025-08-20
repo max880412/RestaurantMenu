@@ -1,0 +1,13 @@
+/* Reset previous layout styles */
+.page, .sidebar, .top-row { display:none; }
+
+.layout-shell { min-height:100vh; display:flex; flex-direction:column; }
+.main-content { flex:1; display:flex; flex-direction:column; }
+.site-footer { background:rgba(30,31,35,.9); backdrop-filter:blur(10px); border-top:1px solid #2f3136; padding:.9rem 1rem; }
+.footer-inner { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; }
+.logo-placeholder { background:#2f3237; border:2px solid #3a3d43; color:#888; font-weight:600; font-size:.9rem; letter-spacing:.05em; width:58px; height:58px; border-radius:14px; display:flex; align-items:center; justify-content:center; }
+.footer-text { font-size:.7rem; line-height:1.05rem; }
+@media (max-width:600px){ .footer-inner { flex-direction:row; } .logo-placeholder { width:52px; height:52px; } }
+
+/* Hide Blazor default error UI */
+#blazor-error-ui { display:none !important; }
